@@ -1,0 +1,733 @@
+<!DOCTYPE html>
+<html lang="zh-Hant">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <title>地圖距離</title>
+  <style>
+    :root {
+      --bg: #12110f;
+      --card: #1d1b17;
+      --ink: #f6f1e8;
+      --muted: #b3aa9d;
+      --line: #3a342c;
+      --accent: #8fd9bf;
+      --warn: #f0c27a;
+      --self: #7dffb3;
+      --pin: #ffb15a;
+    }
+
+    * { box-sizing: border-box; }
+
+    body {
+      margin: 0;
+      min-height: 100vh;
+      font-family: "Segoe UI", "Noto Sans TC", "Microsoft JhengHei", sans-serif;
+      color: var(--ink);
+      background: var(--bg);
+      -webkit-user-select: none;
+      user-select: none;
+    }
+
+    main {
+      width: min(520px, 100%);
+      margin: 0 auto;
+      padding: 16px 16px 36px;
+    }
+
+    h1 {
+      margin: 0 0 6px;
+      font-size: 24px;
+    }
+
+    .lead, .hint, .warn {
+      margin: 0;
+      color: var(--muted);
+      line-height: 1.55;
+      font-size: 13.5px;
+    }
+
+    .warn {
+      color: var(--warn);
+      min-height: 1.2em;
+      margin-top: 10px;
+      word-break: break-word;
+    }
+
+    label {
+      display: block;
+      margin: 14px 0 6px;
+      color: var(--muted);
+      font-size: 13px;
+    }
+
+    select, input[type="number"] {
+      width: 100%;
+      height: 44px;
+      border-radius: 12px;
+      border: 1px solid var(--line);
+      background: var(--card);
+      color: var(--ink);
+      padding: 0 12px;
+      font: inherit;
+    }
+
+    .stage-wrap {
+      margin-top: 14px;
+      border-radius: 18px;
+      overflow: hidden;
+      border: 1px solid var(--line);
+      background: #000;
+    }
+
+    .stage {
+      position: relative;
+      width: 100%;
+      min-height: 360px;
+      aspect-ratio: 3 / 4;
+      background: #000;
+      touch-action: none;
+    }
+
+    video, canvas {
+      position: absolute;
+      inset: 0;
+      width: 100%;
+      height: 100%;
+      object-fit: contain;
+    }
+
+    video { z-index: 1; }
+    canvas { z-index: 2; pointer-events: auto; }
+
+    .result {
+      display: flex;
+      justify-content: space-between;
+      gap: 12px;
+      align-items: end;
+      padding: 14px 14px 16px;
+      background: #171612;
+    }
+
+    .result strong {
+      display: block;
+      margin-top: 4px;
+      font-size: 36px;
+      letter-spacing: -0.04em;
+      line-height: 1;
+      color: var(--accent);
+    }
+
+    .legend {
+      font-size: 13px;
+      color: var(--muted);
+      text-align: right;
+    }
+
+    .legend-row {
+      display: flex;
+      align-items: center;
+      justify-content: flex-end;
+      gap: 6px;
+      margin-top: 3px;
+    }
+
+    .dot {
+      display: inline-block;
+      width: 10px;
+      height: 10px;
+      border-radius: 99px;
+      border: 1px solid rgba(255,255,255,0.25);
+    }
+
+    .actions {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 8px;
+      margin-top: 12px;
+    }
+
+    button {
+      min-height: 44px;
+      border-radius: 999px;
+      border: 1px solid var(--line);
+      background: var(--card);
+      color: var(--ink);
+      padding: 0 14px;
+      font: inherit;
+      font-size: 14px;
+      cursor: pointer;
+    }
+
+    button.active, button.primary {
+      background: var(--accent);
+      color: #10241c;
+      border-color: transparent;
+      font-weight: 650;
+    }
+
+    input[type="range"] {
+      width: 100%;
+      accent-color: var(--accent);
+    }
+
+    .range-header {
+      display: flex;
+      justify-content: space-between;
+      align-items: baseline;
+      margin-top: 14px;
+      margin-bottom: 6px;
+      color: var(--muted);
+      font-size: 13px;
+    }
+
+    details {
+      margin-top: 22px;
+      color: var(--muted);
+    }
+
+    details summary {
+      cursor: pointer;
+      padding: 6px 0;
+    }
+
+    details .grid {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 8px;
+      margin-top: 10px;
+    }
+
+    .manual-result {
+      margin-top: 10px;
+      font-size: 22px;
+      color: var(--accent);
+    }
+  </style>
+</head>
+<body>
+  <main>
+    <h1>地圖距離</h1>
+    <p class="lead">把鏡頭對著螢幕上的地圖。框住整張地圖、點一次你的圖示、點一次標點之後，會自動追蹤這兩個顏色並估算距離。</p>
+
+    <label for="map">地圖邊長</label>
+    <select id="map">
+      <option value="8000">8 公里（艾倫格、米拉瑪、泰戈、黛斯頓、龍都）</option>
+      <option value="6000">6 公里（維寒迪）</option>
+      <option value="4000">4 公里（薩諾）</option>
+      <option value="3000">3 公里（帕拉莫）</option>
+      <option value="2000">2 公里（卡拉金）</option>
+      <option value="custom">自訂邊長</option>
+    </select>
+    <div id="custom-wrap" hidden>
+      <label for="custom-size">自訂邊長（公尺）</label>
+      <input id="custom-size" type="number" min="100" step="100" value="8000">
+    </div>
+
+    <div class="stage-wrap">
+      <div class="stage" id="stage">
+        <video id="video" playsinline webkit-playsinline autoplay muted></video>
+        <canvas id="overlay"></canvas>
+      </div>
+      <div class="result">
+        <div>
+          <span id="status">請點擊「開啟相機」</span>
+          <strong id="distance">—</strong>
+        </div>
+        <div class="legend">
+          <div class="legend-row">
+            <span class="dot" id="self-swatch" style="background: var(--self)"></span>
+            <span>你的位置</span>
+          </div>
+          <div class="legend-row">
+            <span class="dot" id="pin-swatch" style="background: var(--pin)"></span>
+            <span>標點</span>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <p class="warn" id="warn"></p>
+    <p class="hint" id="hint">所有計算皆在手機本機完成，不需網路也不會上傳畫面。鏡頭傾斜或反光時結果僅供大約參考。</p>
+
+    <div class="actions">
+      <button type="button" class="primary" id="start">開啟相機</button>
+      <button type="button" id="switch-cam" hidden>切換鏡頭</button>
+      <button type="button" id="mode-align">框住地圖</button>
+      <button type="button" id="mode-self">點我的圖示</button>
+      <button type="button" id="mode-pin">點標點</button>
+    </div>
+
+    <div class="range-header">
+      <span>顏色容許範圍</span>
+      <span id="threshold-val">58</span>
+    </div>
+    <input id="threshold" type="range" min="25" max="110" value="58">
+
+    <details>
+      <summary>改用手動輸入座標</summary>
+      <div class="grid">
+        <input id="ax" type="number" placeholder="我的 X">
+        <input id="ay" type="number" placeholder="我的 Y">
+        <input id="bx" type="number" placeholder="標點 X">
+        <input id="by" type="number" placeholder="標點 Y">
+      </div>
+      <div class="manual-result" id="manual">—</div>
+    </details>
+  </main>
+
+  <script>
+    const video = document.getElementById("video");
+    const overlay = document.getElementById("overlay");
+    const octx = overlay.getContext("2d");
+    const offscreen = document.createElement("canvas");
+    const offctx = offscreen.getContext("2d", { willReadFrequently: true });
+
+    const distanceEl = document.getElementById("distance");
+    const statusEl = document.getElementById("status");
+    const warnEl = document.getElementById("warn");
+    const mapSelect = document.getElementById("map");
+    const customWrap = document.getElementById("custom-wrap");
+    const customSize = document.getElementById("custom-size");
+    const thresholdInput = document.getElementById("threshold");
+    const thresholdVal = document.getElementById("threshold-val");
+    const switchCamBtn = document.getElementById("switch-cam");
+    const selfSwatch = document.getElementById("self-swatch");
+    const pinSwatch = document.getElementById("pin-swatch");
+
+    const state = {
+      mode: "align",
+      mapRect: { x: 0.12, y: 0.18, w: 0.76, h: 0.58 },
+      selfColor: null,
+      pinColor: null,
+      smooth: null,
+      selfPoint: null,
+      pinPoint: null,
+      drag: null,
+      timer: 0,
+      looping: false,
+      stream: null,
+      videoDevices: [],
+      deviceIndex: -1
+    };
+
+    function mapMeters() {
+      if (mapSelect.value === "custom") return Math.max(1, Number(customSize.value) || 0);
+      return Number(mapSelect.value);
+    }
+
+    function formatMeters(meters) {
+      if (meters >= 1000) return (meters / 1000).toFixed(2) + " 公里";
+      return Math.round(meters) + " 公尺";
+    }
+
+    function colorDistanceSq(r, g, b, color) {
+      const dr = r - color[0];
+      const dg = g - color[1];
+      const db = b - color[2];
+      return dr * dr + dg * dg + db * db;
+    }
+
+    function clamp(value, min, max) {
+      return Math.max(min, Math.min(max, value));
+    }
+
+    function centroid(imageData, mapRect, color, threshold) {
+      if (!color) return null;
+      const { data, width, height } = imageData;
+      const x0 = clamp(Math.floor(mapRect.x), 0, width - 1);
+      const y0 = clamp(Math.floor(mapRect.y), 0, height - 1);
+      const x1 = clamp(Math.ceil(mapRect.x + mapRect.w), x0 + 1, width);
+      const y1 = clamp(Math.ceil(mapRect.y + mapRect.h), y0 + 1, height);
+      const limit = threshold * threshold;
+      const stride = 2;
+      let count = 0;
+      let sx = 0;
+      let sy = 0;
+      for (let y = y0; y < y1; y += stride) {
+        for (let x = x0; x < x1; x += stride) {
+          const i = (y * width + x) * 4;
+          if (colorDistanceSq(data[i], data[i + 1], data[i + 2], color) <= limit) {
+            sx += x;
+            sy += y;
+            count += 1;
+          }
+        }
+      }
+      if (count < 5) return null;
+      return { x: sx / count, y: sy / count, count };
+    }
+
+    function analyze(imageData, mapRect, selfColor, pinColor, meters, threshold) {
+      const self = centroid(imageData, mapRect, selfColor, threshold);
+      const pin = centroid(imageData, mapRect, pinColor, threshold);
+      if (!self || !pin || mapRect.w < 2 || mapRect.h < 2) {
+        return { self, pin, distance: null };
+      }
+      const dx = (pin.x - self.x) / mapRect.w * meters;
+      const dy = (pin.y - self.y) / mapRect.h * meters;
+      return { self, pin, distance: Math.hypot(dx, dy) };
+    }
+
+    function videoMetrics() {
+      const box = video.getBoundingClientRect();
+      const vw = video.videoWidth || overlay.width || 1;
+      const vh = video.videoHeight || overlay.height || 1;
+      const elementRatio = (box.width || 1) / (box.height || 1);
+      const videoRatio = vw / vh;
+      let renderW;
+      let renderH;
+      let offsetX;
+      let offsetY;
+      if (videoRatio > elementRatio) {
+        renderW = box.width;
+        renderH = box.width / videoRatio;
+        offsetX = 0;
+        offsetY = (box.height - renderH) / 2;
+      } else {
+        renderH = box.height;
+        renderW = box.height * videoRatio;
+        offsetY = 0;
+        offsetX = (box.width - renderW) / 2;
+      }
+      return { box, vw, vh, renderW, renderH, offsetX, offsetY };
+    }
+
+    function clientToNormalized(clientX, clientY) {
+      const m = videoMetrics();
+      const x = (clientX - m.box.left - m.offsetX) / (m.renderW || 1);
+      const y = (clientY - m.box.top - m.offsetY) / (m.renderH || 1);
+      return { x: clamp(x, 0, 1), y: clamp(y, 0, 1) };
+    }
+
+    function sampleColor(nx, ny) {
+      if (!video.videoWidth || !video.videoHeight) return null;
+      const x = Math.round(nx * video.videoWidth);
+      const y = Math.round(ny * video.videoHeight);
+      offscreen.width = video.videoWidth;
+      offscreen.height = video.videoHeight;
+      offctx.drawImage(video, 0, 0, offscreen.width, offscreen.height);
+      const size = 7;
+      const data = offctx.getImageData(
+        clamp(x - 3, 0, Math.max(0, offscreen.width - size)),
+        clamp(y - 3, 0, Math.max(0, offscreen.height - size)),
+        Math.min(size, offscreen.width),
+        Math.min(size, offscreen.height)
+      ).data;
+      let r = 0, g = 0, b = 0;
+      const n = data.length / 4;
+      if (!n) return null;
+      for (let i = 0; i < data.length; i += 4) {
+        r += data[i];
+        g += data[i + 1];
+        b += data[i + 2];
+      }
+      return [Math.round(r / n), Math.round(g / n), Math.round(b / n)];
+    }
+
+    function setMode(mode) {
+      state.mode = mode;
+      document.getElementById("mode-align").classList.toggle("active", mode === "align");
+      document.getElementById("mode-self").classList.toggle("active", mode === "self");
+      document.getElementById("mode-pin").classList.toggle("active", mode === "pin");
+      if (!video.videoWidth) return;
+      if (mode === "align") statusEl.textContent = "拖曳方框，貼齊地圖四邊";
+      if (mode === "self") statusEl.textContent = "點畫面上你自己的圖示";
+      if (mode === "pin") statusEl.textContent = "點畫面上的標點";
+    }
+
+    function colorsTooClose() {
+      if (!state.selfColor || !state.pinColor) return false;
+      return colorDistanceSq(state.selfColor[0], state.selfColor[1], state.selfColor[2], state.pinColor) < 40 * 40;
+    }
+
+    function hitHandle(nx, ny) {
+      const r = state.mapRect;
+      const reach = 0.085;
+      const corners = {
+        nw: [r.x, r.y],
+        ne: [r.x + r.w, r.y],
+        sw: [r.x, r.y + r.h],
+        se: [r.x + r.w, r.y + r.h]
+      };
+      for (const [name, point] of Object.entries(corners)) {
+        if (Math.abs(nx - point[0]) <= reach && Math.abs(ny - point[1]) <= reach) return name;
+      }
+      if (nx >= r.x && nx <= r.x + r.w && ny >= r.y && ny <= r.y + r.h) return "move";
+      return null;
+    }
+
+    function onPointerDown(event) {
+      if (!video.videoWidth) return;
+      const point = clientToNormalized(event.clientX, event.clientY);
+      if (state.mode === "self" || state.mode === "pin") {
+        const color = sampleColor(point.x, point.y);
+        if (!color) return;
+        const rgb = `rgb(${color[0]}, ${color[1]}, ${color[2]})`;
+        if (state.mode === "self") {
+          state.selfColor = color;
+          selfSwatch.style.background = rgb;
+        } else {
+          state.pinColor = color;
+          pinSwatch.style.background = rgb;
+        }
+        state.smooth = null;
+        warnEl.textContent = colorsTooClose() ? "兩個顏色太接近，請改點對比更明顯的位置。" : "";
+        if (state.selfColor && state.pinColor && !colorsTooClose()) setMode("align");
+        trackOnce();
+        return;
+      }
+      const handle = hitHandle(point.x, point.y);
+      if (!handle) return;
+      state.drag = { handle, x: point.x, y: point.y, rect: { ...state.mapRect } };
+      try { overlay.setPointerCapture(event.pointerId); } catch (_) {}
+    }
+
+    function onPointerMove(event) {
+      if (!state.drag) return;
+      const point = clientToNormalized(event.clientX, event.clientY);
+      const start = state.drag.rect;
+      const dx = point.x - state.drag.x;
+      const dy = point.y - state.drag.y;
+      let rect = { ...start };
+      if (state.drag.handle === "move") {
+        rect.x = clamp(start.x + dx, 0, 1 - start.w);
+        rect.y = clamp(start.y + dy, 0, 1 - start.h);
+      } else {
+        let x1 = start.x;
+        let y1 = start.y;
+        let rx2 = start.x + start.w;
+        let ry2 = start.y + start.h;
+        if (state.drag.handle.includes("w")) x1 = point.x;
+        if (state.drag.handle.includes("e")) rx2 = point.x;
+        if (state.drag.handle.includes("n")) y1 = point.y;
+        if (state.drag.handle.includes("s")) ry2 = point.y;
+        const left = clamp(Math.min(x1, rx2), 0, 1);
+        const right = clamp(Math.max(x1, rx2), 0, 1);
+        const top = clamp(Math.min(y1, ry2), 0, 1);
+        const bottom = clamp(Math.max(y1, ry2), 0, 1);
+        rect = { x: left, y: top, w: Math.max(0.08, right - left), h: Math.max(0.08, bottom - top) };
+      }
+      state.mapRect = rect;
+      drawOverlay();
+    }
+
+    function onPointerUp() {
+      state.drag = null;
+      trackOnce();
+    }
+
+    function drawOverlay() {
+      if (!video.videoWidth || !video.videoHeight) return;
+      if (overlay.width !== video.videoWidth || overlay.height !== video.videoHeight) {
+        overlay.width = video.videoWidth;
+        overlay.height = video.videoHeight;
+      }
+      octx.clearRect(0, 0, overlay.width, overlay.height);
+      const r = state.mapRect;
+      const x = r.x * overlay.width;
+      const y = r.y * overlay.height;
+      const w = r.w * overlay.width;
+      const h = r.h * overlay.height;
+      const unit = Math.max(2, Math.round(Math.min(overlay.width, overlay.height) / 220));
+
+      octx.strokeStyle = "rgba(143, 217, 191, 0.95)";
+      octx.lineWidth = unit;
+      octx.strokeRect(x, y, w, h);
+
+      octx.fillStyle = "rgba(143, 217, 191, 0.95)";
+      const radius = unit * 3.2;
+      for (const [cx, cy] of [[x, y], [x + w, y], [x, y + h], [x + w, y + h]]) {
+        octx.beginPath();
+        octx.arc(cx, cy, radius, 0, Math.PI * 2);
+        octx.fill();
+      }
+      paintPoint(state.selfPoint, "#7dffb3", unit);
+      paintPoint(state.pinPoint, "#ffb15a", unit);
+    }
+
+    function paintPoint(point, color, unit) {
+      if (!point) return;
+      octx.beginPath();
+      octx.strokeStyle = color;
+      octx.lineWidth = unit * 1.2;
+      octx.arc(point.x, point.y, unit * 4, 0, Math.PI * 2);
+      octx.stroke();
+    }
+
+    function currentMapRectPixels(width, height) {
+      return {
+        x: state.mapRect.x * width,
+        y: state.mapRect.y * height,
+        w: state.mapRect.w * width,
+        h: state.mapRect.h * height
+      };
+    }
+
+    function trackOnce() {
+      if (!video.videoWidth || !state.selfColor || !state.pinColor || colorsTooClose()) {
+        drawOverlay();
+        return;
+      }
+      const scale = Math.min(1, 420 / video.videoWidth);
+      const w = Math.max(2, Math.round(video.videoWidth * scale));
+      const h = Math.max(2, Math.round(video.videoHeight * scale));
+      offscreen.width = w;
+      offscreen.height = h;
+      offctx.drawImage(video, 0, 0, w, h);
+      const image = offctx.getImageData(0, 0, w, h);
+      const result = analyze(
+        image,
+        currentMapRectPixels(w, h),
+        state.selfColor,
+        state.pinColor,
+        mapMeters(),
+        Number(thresholdInput.value)
+      );
+      state.selfPoint = result.self ? { x: result.self.x / scale, y: result.self.y / scale } : null;
+      state.pinPoint = result.pin ? { x: result.pin.x / scale, y: result.pin.y / scale } : null;
+      if (result.distance == null) {
+        distanceEl.textContent = "—";
+        statusEl.textContent = "還沒同時看到你的圖示和標點";
+      } else {
+        state.smooth = state.smooth == null ? result.distance : state.smooth * 0.65 + result.distance * 0.35;
+        distanceEl.textContent = formatMeters(state.smooth);
+        statusEl.textContent = "正在追蹤地圖距離";
+      }
+      drawOverlay();
+    }
+
+    function loop(now) {
+      if (!state.timer || now - state.timer > 240) {
+        state.timer = now;
+        trackOnce();
+      } else {
+        drawOverlay();
+      }
+      requestAnimationFrame(loop);
+    }
+
+    function stopCamera() {
+      if (state.stream) {
+        for (const track of state.stream.getTracks()) {
+          track.stop();
+        }
+        state.stream = null;
+      }
+    }
+
+    async function refreshCameraList() {
+      if (!navigator.mediaDevices || !navigator.mediaDevices.enumerateDevices) return;
+      try {
+        const devices = await navigator.mediaDevices.enumerateDevices();
+        state.videoDevices = devices.filter((d) => d.kind === "videoinput");
+        switchCamBtn.hidden = state.videoDevices.length <= 1;
+      } catch (_) {}
+    }
+
+    async function startCamera(deviceId) {
+      if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) {
+        warnEl.textContent = "無法取得相機介面，請確認已開啟 App 的相機權限。";
+        return;
+      }
+      statusEl.textContent = "正在開啟相機…";
+      warnEl.textContent = "";
+      stopCamera();
+
+      try {
+        let stream;
+        if (deviceId) {
+          stream = await navigator.mediaDevices.getUserMedia({
+            audio: false,
+            video: { deviceId: { exact: deviceId } }
+          });
+        } else {
+          try {
+            stream = await navigator.mediaDevices.getUserMedia({
+              audio: false,
+              video: { facingMode: { ideal: "environment" }, width: { ideal: 1280 }, height: { ideal: 720 } }
+            });
+          } catch (_) {
+            try {
+              stream = await navigator.mediaDevices.getUserMedia({
+                audio: false,
+                video: { facingMode: "environment" }
+              });
+            } catch (_) {
+              stream = await navigator.mediaDevices.getUserMedia({ audio: false, video: true });
+            }
+          }
+        }
+
+        state.stream = stream;
+        video.srcObject = stream;
+        video.setAttribute("playsinline", "true");
+        video.setAttribute("webkit-playsinline", "true");
+
+        await new Promise((resolve) => {
+          if (video.readyState >= 1) return resolve();
+          video.onloadedmetadata = () => resolve();
+        });
+        await video.play();
+
+        await refreshCameraList();
+        const activeTrack = stream.getVideoTracks()[0];
+        const activeId = activeTrack && activeTrack.getSettings ? activeTrack.getSettings().deviceId : null;
+        if (activeId) {
+          state.deviceIndex = state.videoDevices.findIndex((d) => d.deviceId === activeId);
+        }
+
+        setMode("align");
+        warnEl.textContent = "";
+        if (!state.looping) {
+          state.looping = true;
+          requestAnimationFrame(loop);
+        }
+      } catch (error) {
+        statusEl.textContent = "相機開啟失敗";
+        warnEl.textContent = `錯誤（${error.name || "Error"}）：${error.message || "請到手機設定開啟相機權限"}`;
+      }
+    }
+
+    async function switchCamera() {
+      if (state.videoDevices.length <= 1) return;
+      state.deviceIndex = (state.deviceIndex + 1) % state.videoDevices.length;
+      await startCamera(state.videoDevices[state.deviceIndex].deviceId);
+    }
+
+    function updateManual() {
+      const inputs = ["ax", "ay", "bx", "by"].map((id) => document.getElementById(id));
+      const out = document.getElementById("manual");
+      if (inputs.some((input) => input.value.trim() === "" || !Number.isFinite(Number(input.value)))) {
+        out.textContent = "—";
+        return;
+      }
+      const [ax, ay, bx, by] = inputs.map((input) => Number(input.value));
+      out.textContent = formatMeters(Math.hypot(bx - ax, by - ay));
+    }
+
+    mapSelect.addEventListener("change", () => {
+      customWrap.hidden = mapSelect.value !== "custom";
+      state.smooth = null;
+    });
+    customSize.addEventListener("input", () => { state.smooth = null; });
+    thresholdInput.addEventListener("input", () => {
+      thresholdVal.textContent = thresholdInput.value;
+    });
+    document.getElementById("start").addEventListener("click", () => startCamera());
+    switchCamBtn.addEventListener("click", switchCamera);
+    document.getElementById("mode-align").addEventListener("click", () => setMode("align"));
+    document.getElementById("mode-self").addEventListener("click", () => setMode("self"));
+    document.getElementById("mode-pin").addEventListener("click", () => setMode("pin"));
+    overlay.addEventListener("pointerdown", onPointerDown);
+    overlay.addEventListener("pointermove", onPointerMove);
+    overlay.addEventListener("pointerup", onPointerUp);
+    overlay.addEventListener("pointercancel", onPointerUp);
+    for (const id of ["ax", "ay", "bx", "by"]) {
+      document.getElementById(id).addEventListener("input", updateManual);
+    }
+
+    setMode("align");
+  </script>
+</body>
+</html>
